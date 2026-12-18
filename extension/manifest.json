@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "B 站关注清理助手 Pro",
+  "version": "1.0.0",
+  "description": "面向 5000 关注优化的四阶段漏斗清理工具：秒筛已注销账号、动态流反向剪枝防 -352 风控、断点续扫、白名单保护与可控批量取关。",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "scripting",
+    "storage",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://www.bilibili.com/*",
+    "https://space.bilibili.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "打开 B 站关注清理助手 Pro",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

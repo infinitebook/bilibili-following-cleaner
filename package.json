@@ -1,0 +1,31 @@
+{
+  "name": "bilibili-following-cleaner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Chrome / Edge extension for cleaning up to 5000 Bilibili followings with a 4-stage anti-risk funnel, feed reverse pruning, checkpoint resume, and controlled batch unfollow.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/infinitebook/bilibili-following-cleaner.git"
+  },
+  "homepage": "https://github.com/infinitebook/bilibili-following-cleaner#readme",
+  "bugs": {
+    "url": "https://github.com/infinitebook/bilibili-following-cleaner/issues"
+  },
+  "keywords": [
+    "bilibili",
+    "chrome-extension",
+    "edge-extension",
+    "following-cleaner",
+    "unfollow",
+    "manifest-v3"
+  ],
+  "scripts": {
+    "check": "node --check extension/background.js && node --check extension/dashboard.mjs && node --check extension/core/wbi.mjs && node --check extension/core/risk.mjs && node --check extension/core/bilibili.mjs && node --check extension/core/storage.mjs && node --check extension/core/scanner.mjs && node --check extension/core/unfollower.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
