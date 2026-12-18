@@ -1,6 +1,6 @@
 {
   "name": "bilibili-following-cleaner",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Chrome / Edge extension for cleaning up to 5000 Bilibili followings with a 4-stage anti-risk funnel, feed reverse pruning, checkpoint resume, and controlled batch unfollow.",

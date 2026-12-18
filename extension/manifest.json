@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "B 站关注清理助手 Pro",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "面向 5000 关注优化的四阶段漏斗清理工具：秒筛已注销账号、动态流反向剪枝防 -352 风控、断点续扫、白名单保护与可控批量取关。",
   "minimum_chrome_version": "116",
   "permissions": [

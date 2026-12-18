@@ -88,6 +88,16 @@ body {
   color: #fff;
 }
 
+.badge-version {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f1f2f4;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
 .subtitle {
   margin: 2px 0 0;
   font-size: 12px;
