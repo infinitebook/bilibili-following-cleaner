@@ -615,7 +615,7 @@ select {
   font-size: 13px;
 }
 
-input:disabled,
+input:not([type="checkbox"]):disabled,
 select:disabled {
   background: var(--disabled-bg);
   border-color: var(--disabled-border);
@@ -623,9 +623,67 @@ select:disabled {
   cursor: not-allowed;
 }
 
+input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  border: 1.5px solid #c4c9d0;
+  border-radius: 4px;
+  background: var(--surface);
+  cursor: pointer;
+  flex-shrink: 0;
+  vertical-align: middle;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input[type="checkbox"]:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+
+input[type="checkbox"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(0, 174, 236, 0.22);
+}
+
+input[type="checkbox"]:checked,
+input[type="checkbox"]:indeterminate {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+input[type="checkbox"]:checked::after {
+  content: "";
+  width: 5px;
+  height: 9px;
+  border-right: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+input[type="checkbox"]:indeterminate::after {
+  content: "";
+  width: 9px;
+  height: 2px;
+  background: #ffffff;
+  border-radius: 1px;
+}
+
 input[type="checkbox"]:disabled {
-  accent-color: #9ca3af;
+  background: var(--disabled-bg);
+  border-color: var(--disabled-border);
   cursor: not-allowed;
+}
+
+input[type="checkbox"]:checked:disabled,
+input[type="checkbox"]:indeterminate:disabled {
+  background: #a5d8ee;
+  border-color: #a5d8ee;
 }
 
 input[type="number"] {
@@ -650,9 +708,11 @@ input[type="number"] {
 .checkbox-inline input[type="checkbox"] {
   width: 16px;
   height: 16px;
-  accent-color: var(--primary);
-  cursor: pointer;
-  flex-shrink: 0;
+}
+
+.checkbox-inline input[type="checkbox"]:checked::after {
+  width: 4.5px;
+  height: 8px;
 }
 
 .checkbox-inline:has(input:disabled) {
@@ -818,17 +878,15 @@ input[type="number"] {
 }
 
 .data-table input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--primary);
-  cursor: pointer;
-  vertical-align: middle;
-  margin: 0;
+  width: 19px;
+  height: 19px;
 }
 
-.data-table input[type="checkbox"]:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
+.data-table input[type="checkbox"]:checked::after {
+  width: 5px;
+  height: 10px;
+  border-right-width: 2.2px;
+  border-bottom-width: 2.2px;
 }
 
 .col-action {
