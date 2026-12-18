@@ -76,11 +76,17 @@
         <div class="progress-meta">
           <span id="progress-label">进度</span>
           <div class="progress-meta-right">
-            <span id="progress-eta" class="progress-eta" hidden></span>
-            <span id="progress-count">0 / 0</span>
+            <div id="progress-eta-group" class="progress-eta-group" hidden>
+              <span class="progress-eta-prefix">预计时间：</span>
+              <span id="progress-eta-primary" class="progress-eta-box is-primary" hidden></span>
+              <span id="progress-eta-total" class="progress-eta-box is-secondary" hidden></span>
+            </div>
+            <span id="progress-count" class="progress-count">0 / 0</span>
           </div>
         </div>
-        <progress id="task-progress" max="100" value="0"></progress>
+        <div class="progress-track" id="task-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="progress-fill" id="task-progress-fill"></div>
+        </div>
       </div>
 
       <div id="notice-banner" class="notice" hidden>
@@ -238,7 +244,7 @@
         <div class="toolbar-right" id="selection-toolbar">
           <button id="btn-select-50" class="btn btn-small btn-ghost">选前 50</button>
           <button id="btn-select-100" class="btn btn-small btn-ghost">选前 100</button>
-          <button id="btn-select-all" class="btn btn-small btn-ghost">全选筛选结果</button>
+          <button id="btn-select-all" class="btn btn-small btn-ghost">全选</button>
           <button id="btn-clear-select" class="btn btn-small btn-ghost">清空</button>
           <button id="btn-batch-unfollow" class="btn btn-danger" disabled>批量取关</button>
         </div>

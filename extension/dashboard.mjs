@@ -376,7 +376,7 @@ function renderFunnelAndHeader() {
   let progMax = 1;
   let progLabel = "";
   let progCount = "";
-  let etaText = "";
+  let etaBoxes = { primary: "", total: "" };
 
   if (state.activeTask?.mode === "scan" && scan?.phase === "detail" && state.detailStartPending === null) {
     state.detailStartPending = stats.pending;
@@ -400,8 +400,8 @@ function renderFunnelAndHeader() {
     return Math.max(0, Date.now() - startedAt - state.pausedTimeMs - livePause);
   };
 
-  const buildDetailEtaText = () => {
-    if (stats.pending <= 0) return "";
+  const buildDetailEtaBoxes = () => {
+    if (stats.pending <= 0) return { primary: "", total: "" };
     const sessionLimit = Number(state.settings.sessionScanLimit) || 0;
     const sessionChecked =
       state.activeTask?.mode === "scan" && state.detailStartPending !== null
@@ -425,13 +425,19 @@ function renderFunnelAndHeader() {
       observed
     });
     const range = formatEtaRange(eta.minMs, eta.maxMs);
-    if (!range) return "";
-    const tag = eta.calibrated ? "（实测校准）" : "";
+    if (!range) return { primary: "", total: "" };
+    const tag = eta.calibrated ? " · 实测校准" : "";
     if (eta.isSessionCapped) {
       const fullRange = formatEtaRange(eta.fullMinMs, eta.fullMaxMs);
-      return `${eta.label}（${numFmt.format(remainingInSession)} 人）：${range}${tag}｜全量 ${numFmt.format(stats.pending)} 人${fullRange}`;
+      return {
+        primary: `本轮 ${numFmt.format(remainingInSession)} 人：${range}${tag}`,
+        total: `全量 ${numFmt.format(stats.pending)} 人：${fullRange}`
+      };
     }
-    return `${eta.label}：${range}${tag}`;
+    return {
+      primary: `全量 ${numFmt.format(stats.pending)} 人：${range}${tag}`,
+      total: ""
+    };
   };
 
   if (state.activeTask?.mode === "batch") {
@@ -464,7 +470,12 @@ function renderFunnelAndHeader() {
           observed
         });
         const range = formatEtaRange(eta.minMs, eta.maxMs);
-        if (range) etaText = `${eta.label}：${range}${eta.calibrated ? "（实测校准）" : ""}`;
+        if (range) {
+          etaBoxes = {
+            primary: `本批 ${numFmt.format(rem)} 人：${range}${eta.calibrated ? " · 实测校准" : ""}`,
+            total: ""
+          };
+        }
       }
     }
   } else if (state.connecting) {
@@ -483,7 +494,7 @@ function renderFunnelAndHeader() {
       progVal = Math.max(0, target - stats.pending);
       progLabel = "疑似死号细筛进度";
       progCount = `${numFmt.format(progVal)} / ${numFmt.format(target)}`;
-      etaText = buildDetailEtaText();
+      etaBoxes = buildDetailEtaBoxes();
     }
   } else if (restSec > 0 && state.activeTask) {
     title = "批次防风控休眠中";
@@ -493,7 +504,7 @@ function renderFunnelAndHeader() {
     progVal = Math.max(0, progMax - stats.pending);
     progLabel = "扫描进度";
     progCount = `${numFmt.format(progVal)} / ${numFmt.format(progMax)}`;
-    etaText = buildDetailEtaText();
+    etaBoxes = buildDetailEtaBoxes();
   } else if (!scan) {
     title = "已连接，等待开始扫描";
     detail = "将先零请求揪出「账号已注销」并反向剪枝活跃 UP 主，大幅减少高危请求。";
@@ -509,7 +520,7 @@ function renderFunnelAndHeader() {
       const remPages = Math.ceil((scan.totalReported - rows.length) / 50);
       const eta = estimateTaskEta({ mode: "scan", phase: "list", remainingItems: remPages, settings: state.settings, slowdownFactor });
       const range = formatEtaRange(eta.minMs, eta.maxMs);
-      if (range) etaText = `${eta.label}：${range}`;
+      if (range) etaBoxes = { primary: `列表剩余 ${remPages} 页：${range}`, total: "" };
     }
   } else if (scan.phase === "prune") {
     title = state.activeTask ? "阶段 3/4：正在用综合动态流反向剪枝…" : "动态流剪枝已暂停";
@@ -523,7 +534,7 @@ function renderFunnelAndHeader() {
     if (remPages > 0) {
       const eta = estimateTaskEta({ mode: "scan", phase: "prune", remainingItems: remPages, settings: state.settings, slowdownFactor });
       const range = formatEtaRange(eta.minMs, eta.maxMs);
-      if (range) etaText = `${eta.label}：${range}`;
+      if (range) etaBoxes = { primary: `动态流最多 ${remPages} 页：${range}`, total: "" };
     }
   } else if (scan.phase === "detail") {
     title = state.activeTask ? "阶段 4/4：正在慢速细筛疑似死号…" : "细筛已暂停（断点已保存）";
@@ -536,7 +547,7 @@ function renderFunnelAndHeader() {
     progVal = Math.max(0, target - stats.pending);
     progLabel = "疑似死号细筛进度";
     progCount = `${numFmt.format(progVal)} / ${numFmt.format(target)}`;
-    etaText = buildDetailEtaText();
+    etaBoxes = buildDetailEtaBoxes();
   } else if (scan.phase === "done") {
     title = "扫描完成";
     detail = `完成于 ${dateTimeFmt.format(scan.finishedAt ?? Date.now())} · 累计省去 ${numFmt.format(scan.savedSpaceRequests ?? 0)} 次高危空间查询。`;
@@ -553,10 +564,18 @@ function renderFunnelAndHeader() {
   if (showProgress) {
     $("progress-label").textContent = progLabel;
     $("progress-count").textContent = progCount;
-    $("progress-eta").textContent = etaText;
-    $("progress-eta").hidden = !etaText;
-    $("task-progress").max = progMax;
-    $("task-progress").value = progVal;
+    const hasEta = Boolean(etaBoxes.primary || etaBoxes.total);
+    $("progress-eta-group").hidden = !hasEta;
+    $("progress-eta-primary").textContent = etaBoxes.primary;
+    $("progress-eta-primary").hidden = !etaBoxes.primary;
+    $("progress-eta-total").textContent = etaBoxes.total;
+    $("progress-eta-total").hidden = !etaBoxes.total;
+
+    const pct = progMax > 0 ? Math.max(0, Math.min(100, (progVal / progMax) * 100)) : 0;
+    const track = $("task-progress-track");
+    track.setAttribute("aria-valuemax", String(progMax));
+    track.setAttribute("aria-valuenow", String(progVal));
+    $("task-progress-fill").style.width = `${pct.toFixed(2)}%`;
   }
 
   // Primary & restart buttons
@@ -675,7 +694,7 @@ function renderTable() {
     if (isChecked) tr.classList.add("is-selected");
 
     // Col 1: Checkbox
-    const tdCheck = el("td", "col-check");
+    const tdCheck = el("td", `col-check${selectable && state.view !== "protected" && state.view !== "history" ? " is-clickable" : ""}`);
     if (state.view !== "protected" && state.view !== "history") {
       const cb = document.createElement("input");
       cb.type = "checkbox";
@@ -747,10 +766,22 @@ function renderTable() {
       }
 
       const inManual = state.manualWhitelist.has(item.mid);
-      const wlBtn = el("button", "btn btn-small btn-ghost", inManual ? "移出白名单" : "加白名单");
-      wlBtn.disabled = Boolean(state.activeTask);
-      wlBtn.addEventListener("click", () => toggleManualWhitelist(item.mid, item.uname));
-      tdAct.append(wlBtn);
+      const autoProtectReason = !inManual ? getProtectionReason(item, state.settings, state.manualWhitelist) : "";
+      if (inManual) {
+        const wlBtn = el("button", "btn btn-small btn-ghost", "移出白名单");
+        wlBtn.disabled = Boolean(state.activeTask);
+        wlBtn.addEventListener("click", () => toggleManualWhitelist(item.mid, item.uname));
+        tdAct.append(wlBtn);
+      } else if (autoProtectReason) {
+        const label = el("span", "rule-protect-label", "规则保护");
+        label.title = `受「${autoProtectReason}」自动保护，可在上方风控与筛选设置中调整`;
+        tdAct.append(label);
+      } else {
+        const wlBtn = el("button", "btn btn-small btn-ghost", "加白名单");
+        wlBtn.disabled = Boolean(state.activeTask);
+        wlBtn.addEventListener("click", () => toggleManualWhitelist(item.mid, item.uname));
+        tdAct.append(wlBtn);
+      }
     }
 
     tr.append(tdCheck, tdPerson, td3, td4, tdRel, tdAct);
@@ -1225,6 +1256,18 @@ $("table-body").addEventListener("change", e => {
   if (!mid || !canSelectInCurrentView()) return;
   if (e.target.checked) state.selected.add(mid);
   else state.selected.delete(mid);
+  renderTable();
+});
+
+$("table-body").addEventListener("click", e => {
+  if (e.target?.tagName === "INPUT") return;
+  const cell = e.target?.closest?.("td.col-check");
+  if (!cell || !canSelectInCurrentView()) return;
+  const cb = cell.querySelector("input[type='checkbox'][data-mid]");
+  if (!cb || cb.disabled) return;
+  const mid = cb.dataset.mid;
+  if (state.selected.has(mid)) state.selected.delete(mid);
+  else state.selected.add(mid);
   renderTable();
 });
 

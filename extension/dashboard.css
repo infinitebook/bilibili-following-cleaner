@@ -303,22 +303,59 @@ body {
   flex-wrap: wrap;
 }
 
-.progress-eta {
-  color: #0077a8;
-  background: #eefaff;
-  border: 1px solid #ccefff;
-  padding: 1px 8px;
-  border-radius: 999px;
+.progress-eta-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.progress-eta-prefix {
+  color: var(--muted);
   font-weight: 600;
 }
 
-progress {
+.progress-eta-box {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.progress-eta-box.is-primary {
+  color: #0077a8;
+  background: #eefaff;
+  border: 1px solid #bfeaff;
+}
+
+.progress-eta-box.is-secondary {
+  color: #4e545c;
+  background: #f3f4f6;
+  border: 1px solid #e1e4e8;
+}
+
+.progress-count {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.progress-track {
   width: 100%;
-  height: 8px;
-  border: 0;
+  height: 10px;
   border-radius: 999px;
+  background: #e8eaed;
   overflow: hidden;
-  accent-color: var(--primary);
+}
+
+.progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #00aeec 0%, #24c3ff 100%);
+  transition: width 0.25s ease;
 }
 
 .notice {
@@ -594,10 +631,18 @@ input[type="number"] {
 .checkbox-inline {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   font-size: 13px;
   color: var(--text);
   cursor: pointer;
+}
+
+.checkbox-inline input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .checkbox-inline:has(input:disabled) {
@@ -754,13 +799,44 @@ input[type="number"] {
 }
 
 .col-check {
-  width: 36px;
+  width: 48px;
   text-align: center !important;
 }
 
+.col-check.is-clickable {
+  cursor: pointer;
+}
+
+.data-table input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  vertical-align: middle;
+  margin: 0;
+}
+
+.data-table input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .col-action {
-  width: 110px;
+  width: 116px;
   text-align: right !important;
+}
+
+.rule-protect-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  user-select: none;
 }
 
 .person-cell {
