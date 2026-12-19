@@ -19,7 +19,11 @@ import {
   rowsToCsv,
   rowsToJson
 } from "./core/storage.mjs";
-import { refollowFromHistory, runBatchUnfollow } from "./core/unfollower.mjs";
+import {
+  refollowFromHistory,
+  runBatchUnfollow,
+  unfollowSingleAccount
+} from "./core/unfollower.mjs";
 
 const PAGE_SIZE = 25;
 const SETTINGS_EXPANDED_KEY = "bfc-settings-expanded";
@@ -58,10 +62,20 @@ const state = {
   restInfo: null, // { category, until }
   notice: null, // { text, level: "info"|"warning"|"danger", showVerifyLink?: boolean, verifyUrl?: string }
   settingsExpanded: globalThis.localStorage?.getItem(SETTINGS_EXPANDED_KEY) !== "0",
+  inlineConfirmMid: null,
+  inlineConfirmTimer: null,
   pendingConfirmMids: null,
   logs: [],
   tickTimer: null
 };
+
+function clearInlineConfirm() {
+  if (state.inlineConfirmTimer) {
+    clearTimeout(state.inlineConfirmTimer);
+    state.inlineConfirmTimer = null;
+  }
+  state.inlineConfirmMid = null;
+}
 
 function addLog(message) {
   const ts = new Date().toLocaleTimeString("zh-CN", { hour12: false });
@@ -238,7 +252,6 @@ function buildSettingsSummary(s) {
   const modeLabel = s.checkMode === "videos_only" ? "仅查投稿" : "投稿+动态";
   const parts = [
     presetLabel,
-    `停更 ≥ ${s.inactiveDays} 天`,
     modeLabel,
     s.enableFeedPrune ? `剪枝 ${s.maxFeedPages} 页` : "关闭剪枝",
     s.sessionScanLimit > 0 ? `单轮 ${s.sessionScanLimit} 人` : "单轮不限"
@@ -248,9 +261,52 @@ function buildSettingsSummary(s) {
   return parts.join(" · ");
 }
 
+function renderThresholdControls() {
+  const s = state.settings;
+  const scan = activeScan();
+  const scanInProgress = Boolean(scan && scan.phase !== "done");
+  const criteriaLocked = Boolean(state.activeTask) || scanInProgress;
+  const showBar = state.view === "inactive" || !scan;
+
+  const bar = $("threshold-bar");
+  bar.hidden = !showBar;
+  bar.classList.toggle("is-locked", criteriaLocked);
+  $("threshold-lock-badge").hidden = !scanInProgress;
+
+  $("input-custom-days").value = String(s.inactiveDays);
+  $("input-custom-days").disabled = criteriaLocked;
+  for (const btn of document.querySelectorAll("#days-pills .pill")) {
+    const val = Number(btn.dataset.days);
+    btn.classList.toggle("is-active", val === s.inactiveDays);
+    btn.disabled = criteriaLocked;
+  }
+
+  // Warn when user lowers threshold below the threshold used during a finished "both" scan.
+  const warnBox = $("threshold-warning");
+  const scannedDays = scan?.scannedInactiveDays;
+  const loweredAfterScan =
+    state.view === "inactive" &&
+    scan?.phase === "done" &&
+    Number.isFinite(scannedDays) &&
+    s.inactiveDays < scannedDays &&
+    scan.scannedCheckMode !== "videos_only";
+
+  if (loweredAfterScan) {
+    warnBox.hidden = false;
+    warnBox.textContent =
+      `提示：本次扫描按 ${scannedDays} 天门槛执行，当前调低至 ${s.inactiveDays} 天后结果不完全可信——部分在 ${s.inactiveDays}~${scannedDays} 天内发过视频、近期仅发动态的 UP 主可能被误列入停更名单，清理前请核对或按新门槛「重新扫描」。`;
+  } else {
+    warnBox.hidden = true;
+    warnBox.textContent = "";
+  }
+}
+
 function renderSettingsControls() {
   const s = state.settings;
+  const scan = activeScan();
   const locked = Boolean(state.activeTask);
+  const scanInProgress = Boolean(scan && scan.phase !== "done");
+  const criteriaLocked = locked || scanInProgress;
 
   // Accordion header & lock state
   $("settings-panel").classList.toggle("is-locked", locked);
@@ -260,12 +316,23 @@ function renderSettingsControls() {
   $("btn-toggle-settings").setAttribute("aria-expanded", String(state.settingsExpanded));
   $("settings-toggle-text").textContent = state.settingsExpanded ? "收起" : "展开";
 
-  $("select-preset").value = s.preset;
-  $("select-preset").disabled = locked;
-  $("select-check-mode").value = s.checkMode;
-  $("select-check-mode").disabled = locked;
-  $("input-custom-days").value = String(s.inactiveDays);
-  $("input-custom-days").disabled = locked;
+  // Level-1 risk preset option cards
+  for (const card of document.querySelectorAll("#preset-options .option-card")) {
+    const active = card.dataset.preset === s.preset;
+    card.classList.toggle("is-active", active);
+    card.setAttribute("aria-checked", String(active));
+    card.disabled = locked;
+  }
+
+  // Level-1 activity check mode option cards (locked until current scan completes)
+  $("check-mode-lock-badge").hidden = !scanInProgress;
+  for (const card of document.querySelectorAll("#check-mode-options .option-card")) {
+    const active = card.dataset.checkMode === s.checkMode;
+    card.classList.toggle("is-active", active);
+    card.setAttribute("aria-checked", String(active));
+    card.disabled = criteriaLocked;
+  }
+
   $("input-session-limit").value = String(s.sessionScanLimit);
   $("input-session-limit").disabled = locked;
   $("chk-feed-prune").checked = Boolean(s.enableFeedPrune);
@@ -279,14 +346,7 @@ function renderSettingsControls() {
   $("chk-verify-relation").checked = Boolean(s.verifyRelationBeforeUnfollow);
   $("chk-verify-relation").disabled = locked;
 
-  for (const btn of document.querySelectorAll("#days-pills .pill")) {
-    const val = Number(btn.dataset.days);
-    btn.classList.toggle("is-active", val === s.inactiveDays);
-    btn.disabled = locked;
-  }
-
   // Render tag protection chips & group filter dropdown
-  const scan = activeScan();
   const tags = scan?.tags ?? [];
   const wrap = $("protected-tags-wrap");
   const chipsBox = $("protected-tags-chips");
@@ -327,6 +387,8 @@ function renderSettingsControls() {
   }
   groupSelect.value = [...groupSelect.options].some(o => o.value === prevFilter) ? prevFilter : "all";
   state.groupFilter = groupSelect.value;
+
+  renderThresholdControls();
 }
 
 function renderFunnelAndHeader() {
@@ -440,7 +502,10 @@ function renderFunnelAndHeader() {
     };
   };
 
-  if (state.activeTask?.mode === "batch") {
+  if (state.activeTask?.mode === "single") {
+    title = "正在执行单条取关…";
+    detail = "正在向 B 站提交取关请求，完成后将自动写入「已取关记录」。";
+  } else if (state.activeTask?.mode === "batch") {
     const b = scan?.batch;
     title = state.activeTask.controller.signal.aborted ? "正在停止批量取关…" : "正在可控批量取关";
     detail = b
@@ -489,10 +554,10 @@ function renderFunnelAndHeader() {
     detail = `已自动降速并保存断点，约 ${formatDuration(coolingSec)} 后${state.activeTask ? "自动继续" : "可手动继续"}。`;
     if (scan?.phase === "detail") {
       showProgress = true;
-      const target = Math.max(1, stats.total - stats.protected);
+      const target = Math.max(1, stats.total);
       progMax = target;
       progVal = Math.max(0, target - stats.pending);
-      progLabel = "疑似死号细筛进度";
+      progLabel = "总进度";
       progCount = `${numFmt.format(progVal)} / ${numFmt.format(target)}`;
       etaBoxes = buildDetailEtaBoxes();
     }
@@ -500,10 +565,11 @@ function renderFunnelAndHeader() {
     title = "批次防风控休眠中";
     detail = `为模拟真人浏览节奏、避开 -352 风控，正在休眠 ${formatDuration(restSec)} 后自动继续…`;
     showProgress = true;
-    progMax = Math.max(1, stats.total - stats.protected);
-    progVal = Math.max(0, progMax - stats.pending);
-    progLabel = "扫描进度";
-    progCount = `${numFmt.format(progVal)} / ${numFmt.format(progMax)}`;
+    const target = Math.max(1, stats.total);
+    progMax = target;
+    progVal = Math.max(0, target - stats.pending);
+    progLabel = "总进度";
+    progCount = `${numFmt.format(progVal)} / ${numFmt.format(target)}`;
     etaBoxes = buildDetailEtaBoxes();
   } else if (!scan) {
     title = "已连接，等待开始扫描";
@@ -542,10 +608,10 @@ function renderFunnelAndHeader() {
       ? "优先调用低敏投稿接口并按关注时间从最早查起，可随时暂停，已发现的注销号和停更号可随时查看。"
       : `还剩 ${numFmt.format(stats.pending)} 位疑似账号待查，点「继续扫描」从断点续跑。`;
     showProgress = true;
-    const target = Math.max(1, stats.total - stats.protected);
+    const target = Math.max(1, stats.total);
     progMax = target;
     progVal = Math.max(0, target - stats.pending);
-    progLabel = "疑似死号细筛进度";
+    progLabel = "总进度";
     progCount = `${numFmt.format(progVal)} / ${numFmt.format(target)}`;
     etaBoxes = buildDetailEtaBoxes();
   } else if (scan.phase === "done") {
@@ -580,7 +646,11 @@ function renderFunnelAndHeader() {
 
   // Primary & restart buttons
   const primaryBtn = $("btn-primary-action");
-  if (state.activeTask?.mode === "batch") {
+  if (state.activeTask?.mode === "single") {
+    primaryBtn.textContent = "处理中…";
+    primaryBtn.className = "btn btn-ghost";
+    primaryBtn.disabled = true;
+  } else if (state.activeTask?.mode === "batch") {
     primaryBtn.textContent = "停止取关";
     primaryBtn.className = "btn btn-danger";
     primaryBtn.disabled = state.activeTask.controller.signal.aborted;
@@ -647,6 +717,7 @@ function renderFunnelAndHeader() {
 }
 
 function renderTable() {
+  renderThresholdControls();
   const scan = activeScan();
   const rows = scan ? [...state.snapshot.rows.values()] : [];
   const tagMap = getTagMap(scan);
@@ -767,21 +838,68 @@ function renderTable() {
 
       const inManual = state.manualWhitelist.has(item.mid);
       const autoProtectReason = !inManual ? getProtectionReason(item, state.settings, state.manualWhitelist) : "";
+      const actions = el("div", "row-actions");
+
       if (inManual) {
         const wlBtn = el("button", "btn btn-small btn-ghost", "移出白名单");
         wlBtn.disabled = Boolean(state.activeTask);
         wlBtn.addEventListener("click", () => toggleManualWhitelist(item.mid, item.uname));
-        tdAct.append(wlBtn);
+        actions.append(wlBtn);
       } else if (autoProtectReason) {
         const label = el("span", "rule-protect-label", "规则保护");
         label.title = `受「${autoProtectReason}」自动保护，可在上方风控与筛选设置中调整`;
-        tdAct.append(label);
+        actions.append(label);
       } else {
-        const wlBtn = el("button", "btn btn-small btn-ghost", "加白名单");
-        wlBtn.disabled = Boolean(state.activeTask);
-        wlBtn.addEventListener("click", () => toggleManualWhitelist(item.mid, item.uname));
-        tdAct.append(wlBtn);
+        const canInlineUnfollow = ["cancelled", "inactive", "empty"].includes(state.view);
+        const confirming = canInlineUnfollow && state.inlineConfirmMid === item.mid;
+
+        if (confirming) {
+          // Place "确认取关" on the left and "取消取关" in the original right-side spot of "取关"
+          // so accidental double-clicks land safely on "取消取关".
+          const confirmBtn = el("button", "btn btn-small btn-inline-confirm", "确认取关");
+          confirmBtn.disabled = Boolean(state.activeTask) || !state.account;
+          confirmBtn.addEventListener("click", () => {
+            if (state.activeTask || !state.account) return;
+            clearInlineConfirm();
+            void handleSingleUnfollow(item.mid, item.uname);
+          });
+
+          const cancelBtn = el("button", "btn btn-small btn-ghost btn-inline-cancel", "取消取关");
+          cancelBtn.disabled = Boolean(state.activeTask);
+          cancelBtn.addEventListener("click", () => {
+            clearInlineConfirm();
+            renderTable();
+          });
+
+          actions.append(confirmBtn, cancelBtn);
+        } else {
+          if (!item.cancelled) {
+            const wlBtn = el("button", "btn btn-small btn-ghost", "加白名单");
+            wlBtn.disabled = Boolean(state.activeTask);
+            wlBtn.addEventListener("click", () => toggleManualWhitelist(item.mid, item.uname));
+            actions.append(wlBtn);
+          }
+          if (canInlineUnfollow) {
+            const ufBtn = el("button", "btn btn-small btn-inline-unfollow", "取关");
+            ufBtn.disabled = Boolean(state.activeTask) || !state.account;
+            ufBtn.addEventListener("click", () => {
+              if (state.activeTask || !state.account) return;
+              clearInlineConfirm();
+              state.inlineConfirmMid = item.mid;
+              state.inlineConfirmTimer = setTimeout(() => {
+                if (state.inlineConfirmMid === item.mid) {
+                  state.inlineConfirmMid = null;
+                  state.inlineConfirmTimer = null;
+                  renderTable();
+                }
+              }, 6000);
+              renderTable();
+            });
+            actions.append(ufBtn);
+          }
+        }
       }
+      tdAct.append(actions);
     }
 
     tr.append(tdCheck, tdPerson, td3, td4, tdRel, tdAct);
@@ -1058,6 +1176,29 @@ async function executeConfirmedUnfollow() {
   });
 }
 
+async function handleSingleUnfollow(mid, uname) {
+  await runExclusiveTask("single", async (api, signal) => {
+    const res = await unfollowSingleAccount({
+      api,
+      snapshot: state.snapshot,
+      mid,
+      settings: state.settings,
+      manualWhitelist: state.manualWhitelist,
+      signal,
+      storage
+    });
+    if (res.removed) {
+      state.selected.delete(mid);
+      state.history = res.history;
+      addLog(`已取关 ${uname}（UID ${mid}，${res.reason}）。`);
+      setNotice(`已取关 ${uname}，可在「已取关记录」页随时重新关注。`, "info");
+    } else {
+      addLog(`跳过取关 ${uname}（UID ${mid}）：${res.skippedReason}`);
+      setNotice(`未取关 ${uname}：${res.skippedReason}`, "warning");
+    }
+  });
+}
+
 async function handleRefollow(mid, uname) {
   await runExclusiveTask("batch", async (api, signal) => {
     state.history = await refollowFromHistory({
@@ -1158,34 +1299,47 @@ $("btn-export-selected").addEventListener("click", () => {
   exportRows(rows, "csv", "bilibili-unfollow-plan");
 });
 
-// Settings inputs
+// Settings & threshold inputs
 for (const btn of document.querySelectorAll("#days-pills .pill")) {
   btn.addEventListener("click", async () => {
+    const scan = activeScan();
+    if (state.activeTask || (scan && scan.phase !== "done")) return;
     const days = Number(btn.dataset.days);
     state.settings = await storage.saveSettings({ inactiveDays: days });
     state.selected.clear();
+    clearInlineConfirm();
     state.page = 1;
     render();
   });
 }
 
 $("input-custom-days").addEventListener("change", async e => {
+  const scan = activeScan();
+  if (state.activeTask || (scan && scan.phase !== "done")) return;
   const val = Math.max(7, Math.min(3650, Math.round(Number(e.target.value) || 180)));
   state.settings = await storage.saveSettings({ inactiveDays: val });
   state.selected.clear();
+  clearInlineConfirm();
   state.page = 1;
   render();
 });
 
-$("select-preset").addEventListener("change", async e => {
-  state.settings = await storage.saveSettings({ preset: e.target.value });
-  render();
-});
+for (const card of document.querySelectorAll("#preset-options .option-card")) {
+  card.addEventListener("click", async () => {
+    if (state.activeTask) return;
+    state.settings = await storage.saveSettings({ preset: card.dataset.preset });
+    render();
+  });
+}
 
-$("select-check-mode").addEventListener("change", async e => {
-  state.settings = await storage.saveSettings({ checkMode: e.target.value });
-  render();
-});
+for (const card of document.querySelectorAll("#check-mode-options .option-card")) {
+  card.addEventListener("click", async () => {
+    const scan = activeScan();
+    if (state.activeTask || (scan && scan.phase !== "done")) return;
+    state.settings = await storage.saveSettings({ checkMode: card.dataset.checkMode });
+    render();
+  });
+}
 
 $("input-session-limit").addEventListener("change", async e => {
   const val = Math.max(0, Math.min(5000, Math.round(Number(e.target.value) || 0)));
@@ -1226,6 +1380,7 @@ for (const tab of document.querySelectorAll(".tabs-bar .tab")) {
   tab.addEventListener("click", () => {
     state.view = tab.dataset.view;
     state.selected.clear();
+    clearInlineConfirm();
     state.page = 1;
     renderTable();
   });

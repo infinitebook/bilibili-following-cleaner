@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>B 站关注清理助手 Pro v1.1</title>
+  <title>B 站关注清理助手 Pro v1.2</title>
   <link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
@@ -13,14 +13,21 @@
       <div class="brand">
         <img src="icons/icon48.png" alt="" class="brand-icon">
         <div>
-          <h1>B 站关注清理助手 <span class="badge-pro">Pro</span><span class="badge-version">v1.1</span></h1>
+          <h1>B 站关注清理助手 <span class="badge-pro">Pro</span><span class="badge-version">v1.2</span></h1>
           <p class="subtitle">四阶段漏斗防风控 · 专为 5000 满额关注设计</p>
         </div>
       </div>
 
       <div class="topbar-actions">
-        <button id="btn-export-csv" class="btn btn-ghost" title="导出完整关注列表为 CSV 表格">导出备份 CSV</button>
-        <button id="btn-export-json" class="btn btn-ghost" title="导出完整关注列表为 JSON">导出 JSON</button>
+        <div class="export-dropdown">
+          <button type="button" id="btn-export-trigger" class="btn btn-ghost" aria-haspopup="menu">导出备份 <span class="dropdown-caret">▾</span></button>
+          <div class="export-menu-wrap">
+            <div class="export-menu" role="menu">
+              <button type="button" id="btn-export-csv" class="export-menu-item" role="menuitem">导出全部关注 (CSV)</button>
+              <button type="button" id="btn-export-json" class="export-menu-item" role="menuitem">导出全部关注 (JSON)</button>
+            </div>
+          </div>
+        </div>
         <button id="btn-account" class="account-pill" title="点击打开 B 站">
           <span class="dot" id="account-dot"></span>
           <span id="account-label">未连接 B 站</span>
@@ -141,77 +148,80 @@
       </button>
 
       <div class="settings-body" id="settings-body">
-      <div class="settings-grid">
-        <div class="setting-group">
-          <label class="setting-label">停更判定门槛</label>
-          <div class="pill-group" id="days-pills">
-            <button type="button" class="pill" data-days="30">30 天</button>
-            <button type="button" class="pill" data-days="90">90 天</button>
-            <button type="button" class="pill" data-days="180">180 天</button>
-            <button type="button" class="pill" data-days="365">1 年</button>
-            <button type="button" class="pill" data-days="730">2 年</button>
-            <button type="button" class="pill" data-days="1095">3 年</button>
+        <div class="setting-group setting-group-full">
+          <div class="setting-label-row">
+            <label class="setting-label">防风控速率档位</label>
+            <div class="inline-field">
+              <span>单轮扫描上限：</span>
+              <input id="input-session-limit" type="number" min="0" max="5000" step="50" value="400">
+              <span>人（0 为不限）</span>
+            </div>
           </div>
-          <div class="inline-field">
-            <span>自定义天数：</span>
-            <input id="input-custom-days" type="number" min="7" max="3650" step="1" value="180">
-            <span>天</span>
-          </div>
-        </div>
-
-        <div class="setting-group">
-          <label class="setting-label" for="select-preset">防风控速率档位</label>
-          <select id="select-preset">
-            <option value="conservative">🛡️ 保守安全（推荐 5000 关注：1.8~3.5s，每25人休眠15~30s）</option>
-            <option value="balanced">⚖️ 均衡模式（1.0~2.2s，每35人休眠8~15s）</option>
-            <option value="fast">⚡ 快速模式（0.6~1.2s，慎用于大批量）</option>
-          </select>
-          <div class="inline-field">
-            <span>单轮扫描上限：</span>
-            <input id="input-session-limit" type="number" min="0" max="5000" step="50" value="400">
-            <span>人（0 为不限）</span>
+          <div class="option-cards option-cards-3" id="preset-options" role="radiogroup" aria-label="防风控速率档位">
+            <button type="button" class="option-card" data-preset="conservative" role="radio" aria-checked="true">
+              <span class="option-card-title">🛡️ 保守安全 <span class="option-tag">推荐</span></span>
+              <span class="option-card-desc">读间隔 1.8~3.5s · 每 25 人休眠 15~30s（适合 5000 关注）</span>
+            </button>
+            <button type="button" class="option-card" data-preset="balanced" role="radio" aria-checked="false">
+              <span class="option-card-title">⚖️ 均衡模式</span>
+              <span class="option-card-desc">读间隔 1.0~2.2s · 每 35 人休眠 8~15s</span>
+            </button>
+            <button type="button" class="option-card" data-preset="fast" role="radio" aria-checked="false">
+              <span class="option-card-title">⚡ 快速模式</span>
+              <span class="option-card-desc">读间隔 0.6~1.2s · 慎用于大批量扫描</span>
+            </button>
           </div>
         </div>
 
-        <div class="setting-group">
-          <label class="setting-label" for="select-check-mode">活跃度检测策略</label>
-          <select id="select-check-mode">
-            <option value="both">低敏投稿优先 + 无投稿/超期补查动态（推荐，最准）</option>
-            <option value="videos_only">仅查低敏投稿接口（最省请求、最低风控）</option>
-          </select>
-          <div class="inline-field">
-            <label class="checkbox-inline">
-              <input id="chk-feed-prune" type="checkbox" checked>
-              <span>启用动态流反向剪枝，最多翻</span>
-            </label>
-            <input id="input-feed-pages" type="number" min="10" max="300" step="10" value="80">
-            <span>页</span>
+        <div class="settings-grid settings-grid-bottom">
+          <div class="setting-group">
+            <div class="setting-label-row">
+              <label class="setting-label">活跃度检测策略</label>
+              <span class="lock-badge" id="check-mode-lock-badge" hidden>扫描完成前锁定</span>
+            </div>
+            <div class="option-cards option-cards-2" id="check-mode-options" role="radiogroup" aria-label="活跃度检测策略">
+              <button type="button" class="option-card" data-check-mode="both" role="radio" aria-checked="true">
+                <span class="option-card-title">投稿优先 + 动态补查 <span class="option-tag">推荐</span></span>
+                <span class="option-card-desc">先查低敏投稿，无投稿或超期再补查空间动态（最准）</span>
+              </button>
+              <button type="button" class="option-card" data-check-mode="videos_only" role="radio" aria-checked="false">
+                <span class="option-card-title">仅查低敏投稿接口</span>
+                <span class="option-card-desc">不查空间动态，最省请求、最低风控风险</span>
+              </button>
+            </div>
+            <div class="inline-field">
+              <label class="checkbox-inline">
+                <input id="chk-feed-prune" type="checkbox" checked>
+                <span>启用动态流反向剪枝，最多翻</span>
+              </label>
+              <input id="input-feed-pages" type="number" min="10" max="300" step="10" value="80">
+              <span>页</span>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <label class="setting-label">防误删与保护规则</label>
+            <div class="checkbox-stack">
+              <label class="checkbox-inline">
+                <input id="chk-protect-mutual" type="checkbox" checked>
+                <span>保护「互关」账号（扫描跳过 + 禁止误删）</span>
+              </label>
+              <label class="checkbox-inline">
+                <input id="chk-protect-special" type="checkbox" checked>
+                <span>保护「特别关注」账号</span>
+              </label>
+              <label class="checkbox-inline">
+                <input id="chk-verify-relation" type="checkbox">
+                <span>取关前额外发请求复核关系（更稳但会增加读请求）</span>
+              </label>
+            </div>
           </div>
         </div>
 
-        <div class="setting-group">
-          <label class="setting-label">防误删与保护规则</label>
-          <div class="checkbox-stack">
-            <label class="checkbox-inline">
-              <input id="chk-protect-mutual" type="checkbox" checked>
-              <span>保护「互关」账号（扫描跳过 + 禁止误删）</span>
-            </label>
-            <label class="checkbox-inline">
-              <input id="chk-protect-special" type="checkbox" checked>
-              <span>保护「特别关注」账号</span>
-            </label>
-            <label class="checkbox-inline">
-              <input id="chk-verify-relation" type="checkbox">
-              <span>取关前额外发请求复核关系（更稳但会增加读请求）</span>
-            </label>
-          </div>
+        <div class="protected-tags-row" id="protected-tags-wrap" hidden>
+          <span class="setting-label">白名单保护分组（勾选后整组跳过扫描与取关）：</span>
+          <div class="tag-chips" id="protected-tags-chips"></div>
         </div>
-      </div>
-
-      <div class="protected-tags-row" id="protected-tags-wrap" hidden>
-        <span class="setting-label">白名单保护分组（勾选后整组跳过扫描与取关）：</span>
-        <div class="tag-chips" id="protected-tags-chips"></div>
-      </div>
       </div>
     </section>
 
@@ -226,6 +236,28 @@
         <button class="tab" data-view="all" role="tab">全部关注 <span class="tab-count" id="count-all">0</span></button>
         <button class="tab" data-view="history" role="tab">已取关记录 <span class="tab-count" id="count-history">0</span></button>
       </div>
+
+      <div class="threshold-bar" id="threshold-bar">
+        <div class="threshold-bar-left">
+          <span class="threshold-label">停更判定门槛：</span>
+          <div class="pill-group" id="days-pills">
+            <button type="button" class="pill" data-days="30">30 天</button>
+            <button type="button" class="pill" data-days="90">90 天</button>
+            <button type="button" class="pill" data-days="180">180 天</button>
+            <button type="button" class="pill" data-days="365">1 年</button>
+            <button type="button" class="pill" data-days="730">2 年</button>
+            <button type="button" class="pill" data-days="1095">3 年</button>
+          </div>
+          <div class="inline-field">
+            <span>自定义：</span>
+            <input id="input-custom-days" type="number" min="7" max="3650" step="1" value="180">
+            <span>天</span>
+          </div>
+        </div>
+        <span class="lock-badge" id="threshold-lock-badge" hidden>扫描完成前锁定 · 确保口径一致</span>
+      </div>
+
+      <div class="threshold-warning" id="threshold-warning" hidden></div>
 
       <div class="toolbar">
         <div class="toolbar-left">

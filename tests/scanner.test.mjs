@@ -138,6 +138,8 @@ test("5000-follow four-stage funnel dramatically cuts high-risk space queries", 
   });
 
   assert.equal(snapshot.scan.phase, "done");
+  assert.equal(snapshot.scan.scannedInactiveDays, 180);
+  assert.equal(snapshot.scan.scannedCheckMode, "both");
   assert.equal(snapshot.rows.size, 5000);
   assert.equal(counters.follows, 100);
   assert.equal(counters.feedAll, 70);

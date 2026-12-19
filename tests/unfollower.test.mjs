@@ -8,7 +8,11 @@ import {
   rowsToCsv,
   rowsToJson
 } from "../extension/core/storage.mjs";
-import { refollowFromHistory, runBatchUnfollow } from "../extension/core/unfollower.mjs";
+import {
+  refollowFromHistory,
+  runBatchUnfollow,
+  unfollowSingleAccount
+} from "../extension/core/unfollower.mjs";
 
 function instantPacer() {
   return new RiskPacer("conservative", {
@@ -97,6 +101,69 @@ test("runBatchUnfollow protects whitelist/mutuals, skips redundant reads on canc
   assert.deepEqual(calls.refollow, ["14"]);
   assert.equal(snapshot.rows.get("14").removal, null);
   assert.equal(updatedHistory.find(h => h.mid === "14").refollowedAt, 1_750_000_010_000);
+});
+
+test("unfollowSingleAccount unfollows single target, respects whitelist, and logs history", async () => {
+  const storage = createStorage(createMemoryStorageBackend());
+  const snapshot = await storage.resetSnapshot({ uid: "1", name: "Owner" });
+  const scanId = snapshot.scan.id;
+
+  snapshot.rows.set("20", {
+    scanId,
+    mid: "20",
+    uname: "停更UP",
+    attribute: 2,
+    special: 0,
+    tagIds: [],
+    cancelled: false,
+    status: "checked",
+    removal: null
+  });
+  snapshot.rows.set("21", {
+    scanId,
+    mid: "21",
+    uname: "互关好友",
+    attribute: 6,
+    special: 0,
+    tagIds: [],
+    cancelled: false,
+    status: "checked",
+    removal: null
+  });
+
+  const unfollowed = [];
+  const api = {
+    async unfollow(mid) { unfollowed.push(mid); }
+  };
+
+  // Protected mutual must be skipped
+  const skipped = await unfollowSingleAccount({
+    api,
+    snapshot,
+    mid: "21",
+    settings: DEFAULT_SETTINGS,
+    manualWhitelist: new Set(),
+    storage
+  });
+  assert.equal(skipped.removed, false);
+  assert.equal(skipped.skippedReason, "互关保护");
+  assert.deepEqual(unfollowed, []);
+
+  // Valid single unfollow
+  const ok = await unfollowSingleAccount({
+    api,
+    snapshot,
+    mid: "20",
+    settings: DEFAULT_SETTINGS,
+    manualWhitelist: new Set(),
+    storage,
+    now: () => 1_760_000_000_000
+  });
+  assert.equal(ok.removed, true);
+  assert.deepEqual(unfollowed, ["20"]);
+  assert.equal(snapshot.rows.get("20").removal, "removed");
+  assert.equal(ok.history.length, 1);
+  assert.equal(ok.history[0].mid, "20");
 });
 
 test("rowsToCsv and rowsToJson export valid, UTF-8 BOM and escaped backups", () => {

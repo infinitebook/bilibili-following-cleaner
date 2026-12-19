@@ -105,7 +105,9 @@ export function createStorage(backend = defaultBackend()) {
         savedSpaceRequests: 0,
         cooldownUntil: null,
         lastError: null,
-        batch: null
+        batch: null,
+        scannedInactiveDays: null,
+        scannedCheckMode: null
       };
       await backend.set({ [SCAN_META_KEY]: scan });
       return { scan, rows: new Map() };

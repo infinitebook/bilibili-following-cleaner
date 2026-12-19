@@ -232,6 +232,13 @@ export async function runScanFunnel({
 }) {
   const { scan, rows } = snapshot;
 
+  // Record the criteria locked in for this scan pass so post-scan threshold changes can detect potential inaccuracy.
+  if (!Number.isFinite(scan.scannedInactiveDays)) {
+    scan.scannedInactiveDays = settings.inactiveDays;
+    scan.scannedCheckMode = settings.checkMode;
+    await save(scan);
+  }
+
   // ---------------- Stage 1: Pull followings list & tag metadata ----------------
   if (scan.phase === "list") {
     if (!Array.isArray(scan.tags) || scan.tags.length === 0) {

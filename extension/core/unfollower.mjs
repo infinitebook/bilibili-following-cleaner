@@ -135,6 +135,65 @@ export async function runBatchUnfollow({
   return batch;
 }
 
+export async function unfollowSingleAccount({
+  api,
+  snapshot,
+  mid,
+  settings,
+  manualWhitelist = new Set(),
+  signal,
+  storage,
+  now = Date.now
+}) {
+  const { scan, rows } = snapshot;
+  const row = rows.get(mid);
+  if (!row || !isRowVisible(row)) {
+    return { removed: false, skippedReason: "已不在关注列表" };
+  }
+
+  if (!row.cancelled) {
+    const protectReason = getProtectionReason(row, settings, manualWhitelist);
+    if (protectReason) {
+      return { removed: false, skippedReason: protectReason };
+    }
+  }
+
+  if (!row.cancelled && settings?.verifyRelationBeforeUnfollow) {
+    const rel = await api.getRelation(mid, signal);
+    const attr = rel?.attribute;
+    if (attr === 0 || attr === 128) {
+      row.removal = "gone";
+      await storage.saveSnapshot(scan, [row]);
+      return { removed: false, skippedReason: "已不在关注列表" };
+    }
+    if ([2, 6].includes(attr)) row.attribute = attr;
+    if (rel?.special === 1) row.special = 1;
+    const freshProtect = getProtectionReason(row, settings, manualWhitelist);
+    if (freshProtect) {
+      await storage.saveSnapshot(scan, [row]);
+      return { removed: false, skippedReason: `复核命中${freshProtect}` };
+    }
+  }
+
+  await api.unfollow(mid, signal);
+  row.removal = "removed";
+  const reason = row.cancelled
+    ? "账号已注销"
+    : row.status === "empty"
+      ? "无公开内容"
+      : "单条停更清理";
+
+  const history = await storage.appendHistory(scan.owner, {
+    mid: row.mid,
+    uname: row.uname,
+    reason,
+    unfollowedAt: now(),
+    refollowedAt: null
+  });
+  await storage.saveSnapshot(scan, [row]);
+  return { removed: true, row, reason, history };
+}
+
 export async function refollowFromHistory({
   api,
   snapshot,
